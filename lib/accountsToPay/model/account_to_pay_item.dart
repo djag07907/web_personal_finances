@@ -79,20 +79,21 @@ class AccountToPayItem {
 
   /// Total interest to be paid over the life of the loan.
   double get totalLoanInterest {
-    if (!isLoanAccount ||
-        (totalQuotas == null || totalQuotas! <= 0) ||
-        (interestRate == null || interestRate! <= 0)) {
+    if (!isLoanAccount || (totalQuotas == null || totalQuotas! <= 0)) {
       return 0.0;
     }
-    final double quota =
-        monthlyQuota ??
-        LoanAmortizationUtils.calculatePeriodicQuota(
-          principal: amount,
-          annualInterestRatePercent: interestRate!,
-          totalQuotas: totalQuotas!,
-          frequency: frequency,
-          interestType: interestType,
-        );
+    final double rate = interestRate ?? 0.0;
+    if (rate <= 0 && (monthlyQuota == null || monthlyQuota! <= 0)) {
+      return 0.0;
+    }
+    final double quota = LoanAmortizationUtils.resolveEffectiveQuota(
+      principal: amount,
+      annualInterestRatePercent: rate,
+      totalQuotas: totalQuotas!,
+      frequency: frequency,
+      interestType: interestType,
+      monthlyQuota: monthlyQuota,
+    );
     final double total = quota * totalQuotas!;
     return math.max(0.0, total - amount);
   }
@@ -101,9 +102,6 @@ class AccountToPayItem {
   double get totalObligation {
     if (!isLoanAccount || (totalQuotas == null || totalQuotas! <= 0)) {
       return amount;
-    }
-    if (monthlyQuota != null && monthlyQuota! > 0) {
-      return monthlyQuota! * totalQuotas!;
     }
     return amount + totalLoanInterest;
   }

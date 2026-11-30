@@ -14,6 +14,7 @@ class CustomLabelInput extends StatelessWidget {
   final bool isReadOnly;
   final VoidCallback? onTap;
   final Widget? trailingLabel;
+  final ValueChanged<String>? onChanged;
 
   CustomLabelInput({
     super.key,
@@ -28,6 +29,7 @@ class CustomLabelInput extends StatelessWidget {
     this.isReadOnly = false,
     this.onTap,
     this.trailingLabel,
+    this.onChanged,
   });
 
   @override
@@ -42,16 +44,24 @@ class CustomLabelInput extends StatelessWidget {
         children: <Widget>[
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? DarkColors.textPrimary : null,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? DarkColors.textPrimary : null,
+                  ),
                 ),
               ),
-              ?trailingLabel,
+              if (trailingLabel != null) ...<Widget>[
+                const SizedBox(width: 8.0),
+                Flexible(flex: 0, child: trailingLabel!),
+              ],
             ],
           ),
           TextFormField(
@@ -60,6 +70,7 @@ class CustomLabelInput extends StatelessWidget {
             inputFormatters: inputFormatters,
             readOnly: isReadOnly,
             onTap: isCalendar ? onTap : null,
+            onChanged: onChanged,
             style: TextStyle(color: isDark ? DarkColors.textPrimary : null),
             decoration: InputDecoration(
               hintText: hintText,

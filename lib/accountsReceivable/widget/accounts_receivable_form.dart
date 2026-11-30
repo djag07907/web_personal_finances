@@ -39,8 +39,22 @@ class _FormWidgetState extends State<FormWidget> {
   final TextEditingController _monthlyQuotaController = TextEditingController();
   DateTime? _selectedStartDate;
   bool _isRetroactiveUpToDate = true;
+  bool _isCustomQuotaManuallyEdited = false;
+  String _lastSyncedInputsSignature = emptyString;
   List<String> tags = <String>[];
   List<String> _availableCurrencies = <String>[hnlCurrency, usdCurrency];
+
+  String _computeLoanInputsSignature() {
+    final double p =
+        double.tryParse(_amountController.text.replaceAll(',', emptyString)) ??
+        0.0;
+    final double r =
+        double.tryParse(_interestRateController.text.trim()) ?? 0.0;
+    final int n = int.tryParse(_totalQuotasController.text.trim()) ?? 0;
+    final CustomFrequencyOptions freq =
+        selectedFrequency ?? CustomFrequencyOptions.monthly;
+    return '$p|$r|$n|${freq.name}|${selectedInterestType.name}';
+  }
 
   @override
   void initState() {
@@ -72,12 +86,38 @@ class _FormWidgetState extends State<FormWidget> {
       if (item.totalQuotas != null) {
         _totalQuotasController.text = item.totalQuotas.toString();
       }
-      if (item.monthlyQuota != null) {
-        _monthlyQuotaController.text = item.monthlyQuota.toString();
-      }
       if (item.initialPaidQuotas != null) {
         _initialPaidQuotasController.text = item.initialPaidQuotas.toString();
         _isRetroactiveUpToDate = false;
+      }
+      _lastSyncedInputsSignature = _computeLoanInputsSignature();
+      if (isLoan && (item.totalQuotas ?? 0) > 0 && item.amount > 0) {
+        final double stdQuota = LoanAmortizationUtils.calculatePeriodicQuota(
+          principal: item.amount,
+          annualInterestRatePercent: item.interestRate ?? 0.0,
+          totalQuotas: item.totalQuotas!,
+          frequency: item.frequency,
+          interestType: item.interestType,
+        );
+        final double? savedQuota = item.monthlyQuota;
+        final bool hasValidCustomOverride =
+            savedQuota != null &&
+            savedQuota > 0 &&
+            (savedQuota - stdQuota).abs() > 0.05 &&
+            LoanAmortizationUtils.isValidCustomQuota(
+              customQuota: savedQuota,
+              standardQuota: stdQuota,
+              totalQuotas: item.totalQuotas!,
+            );
+        if (hasValidCustomOverride) {
+          _isCustomQuotaManuallyEdited = true;
+          _monthlyQuotaController.text = savedQuota.toStringAsFixed(2);
+        } else {
+          _isCustomQuotaManuallyEdited = false;
+          _monthlyQuotaController.text = stdQuota.toStringAsFixed(2);
+        }
+      } else if (item.monthlyQuota != null) {
+        _monthlyQuotaController.text = item.monthlyQuota!.toStringAsFixed(2);
       }
     } else {
       selectedCategory = CustomAccountReceivableCategoryOptions.other;
@@ -85,6 +125,7 @@ class _FormWidgetState extends State<FormWidget> {
       selectedInterestType = CustomInterestType.flat;
       isReceived = false;
       isLoan = false;
+      _lastSyncedInputsSignature = _computeLoanInputsSignature();
     }
     _amountController.addListener(_onFieldChanged);
     _interestRateController.addListener(_onFieldChanged);
@@ -93,7 +134,12 @@ class _FormWidgetState extends State<FormWidget> {
   }
 
   void _onFieldChanged() {
-    _syncCalculatedQuota();
+    final String currentSig = _computeLoanInputsSignature();
+    if (currentSig != _lastSyncedInputsSignature) {
+      _lastSyncedInputsSignature = currentSig;
+      _isCustomQuotaManuallyEdited = false;
+      _syncCalculatedQuota(force: true);
+    }
     if (mounted) {
       setState(() {});
     }
@@ -115,9 +161,11 @@ class _FormWidgetState extends State<FormWidget> {
         frequency: selectedFrequency ?? CustomFrequencyOptions.monthly,
         interestType: selectedInterestType,
       );
-      if (force || _monthlyQuotaController.text.isEmpty) {
+      if (force || !_isCustomQuotaManuallyEdited) {
         _monthlyQuotaController.text = estQuota.toStringAsFixed(2);
       }
+    } else if (force || !_isCustomQuotaManuallyEdited) {
+      _monthlyQuotaController.text = emptyString;
     }
   }
 
@@ -192,14 +240,13 @@ class _FormWidgetState extends State<FormWidget> {
     final double maxHeight = MediaQuery.of(context).size.height * 0.8;
 
     return Container(
-      width: 400,
+      width: double.infinity,
       decoration: BoxDecoration(
         color: isDark ? DarkColors.surface : white,
         borderRadius: BorderRadius.circular(12.0),
         border: isDark ? Border.all(color: DarkColors.border, width: 1) : null,
       ),
-      padding: const EdgeInsets.all(16.0),
-      margin: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.all(12.0),
       child: Form(
         key: _formKey,
         child: Container(
@@ -210,7 +257,7 @@ class _FormWidgetState extends State<FormWidget> {
             child: SingleChildScrollView(
               controller: _scrollController,
               padding: const EdgeInsets.only(
-                right: 14.0,
+                right: 12.0,
                 top: 4.0,
                 bottom: 4.0,
               ),
@@ -259,6 +306,7 @@ class _FormWidgetState extends State<FormWidget> {
                             selectedFrequency = CustomFrequencyOptions.monthly;
                           }
                         }
+                        _onFieldChanged();
                       });
                     },
                   ),
@@ -285,6 +333,7 @@ class _FormWidgetState extends State<FormWidget> {
                               (final CustomFrequencyOptions element) =>
                                   element.toTranslate(context) == selectedLabel,
                             );
+                        _onFieldChanged();
                       });
                     },
                   ),
@@ -479,6 +528,7 @@ class _FormWidgetState extends State<FormWidget> {
                                 selectedFrequency =
                                     CustomFrequencyOptions.monthly;
                               }
+                              _onFieldChanged();
                             });
                           },
                         ),
@@ -536,6 +586,7 @@ class _FormWidgetState extends State<FormWidget> {
                                           selectedLabel,
                                       orElse: () => CustomInterestType.flat,
                                     );
+                                _onFieldChanged();
                               });
                             },
                           ),
@@ -635,7 +686,7 @@ class _FormWidgetState extends State<FormWidget> {
                                   0;
 
                               if (p > 0 && n > 0) {
-                                final double estQuota =
+                                final double stdQuota =
                                     LoanAmortizationUtils.calculatePeriodicQuota(
                                       principal: p,
                                       annualInterestRatePercent: r,
@@ -645,6 +696,18 @@ class _FormWidgetState extends State<FormWidget> {
                                           CustomFrequencyOptions.monthly,
                                       interestType: selectedInterestType,
                                     );
+                                final double? parsedCustom = double.tryParse(
+                                  _monthlyQuotaController.text.replaceAll(
+                                    ',',
+                                    emptyString,
+                                  ),
+                                );
+                                final double estQuota =
+                                    (_isCustomQuotaManuallyEdited &&
+                                        parsedCustom != null &&
+                                        parsedCustom > 0)
+                                    ? parsedCustom
+                                    : stdQuota;
                                 final double totalInterest = (estQuota * n) - p;
                                 final String cur =
                                     selectedCurrency ?? emptyString;
@@ -694,8 +757,20 @@ class _FormWidgetState extends State<FormWidget> {
                             label: context.translate('custom_monthly_quota'),
                             hintText: context.translate('monthly_quota_hint'),
                             trailingLabel: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8.0,
+                                  vertical: 4.0,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                              ),
                               onPressed: () {
-                                _syncCalculatedQuota(force: true);
+                                setState(() {
+                                  _isCustomQuotaManuallyEdited = false;
+                                  _syncCalculatedQuota(force: true);
+                                });
                               },
                               icon: const Icon(Icons.sync, size: 14),
                               label: Text(
@@ -703,6 +778,13 @@ class _FormWidgetState extends State<FormWidget> {
                                 style: const TextStyle(fontSize: 11),
                               ),
                             ),
+                            onChanged: (final String value) {
+                              setState(() {
+                                _isCustomQuotaManuallyEdited = value
+                                    .trim()
+                                    .isNotEmpty;
+                              });
+                            },
                             validator: null,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
@@ -877,25 +959,35 @@ class _FormWidgetState extends State<FormWidget> {
                   ),
                   const SizedBox(height: 20.0),
                   Row(
-                    spacing: 15.0,
+                    spacing: 12.0,
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: <Widget>[
-                      SizedBox(
-                        width: 150,
-                        height: 40,
-                        child: CustomButton(
-                          text: context.translate('cancel'),
-                          isPrimary: false,
-                          onPressed: widget.onClose,
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 150),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 40,
+                            child: CustomButton(
+                              text: context.translate('cancel'),
+                              isPrimary: false,
+                              onPressed: widget.onClose,
+                            ),
+                          ),
                         ),
                       ),
-                      SizedBox(
-                        width: 150,
-                        height: 40,
-                        child: CustomButton(
-                          text: context.translate('save'),
-                          isPrimary: true,
-                          onPressed: _onSavePressed,
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 150),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 40,
+                            child: CustomButton(
+                              text: context.translate('save'),
+                              isPrimary: true,
+                              onPressed: _onSavePressed,
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -937,10 +1029,17 @@ class _FormWidgetState extends State<FormWidget> {
     final double? parsedRate = isLoan
         ? double.tryParse(_interestRateController.text.trim())
         : null;
-    final double? customMonthlyQuota = isLoan
+    final double? parsedCustomQuota = isLoan
         ? double.tryParse(
             _monthlyQuotaController.text.replaceAll(',', emptyString),
           )
+        : null;
+    final double? customMonthlyQuota =
+        (isLoan &&
+            _isCustomQuotaManuallyEdited &&
+            parsedCustomQuota != null &&
+            parsedCustomQuota > 0)
+        ? parsedCustomQuota
         : null;
 
     int initialPaid = 0;

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:web_personal_finances/resources/colors_constants.dart';
 
@@ -16,20 +18,24 @@ class DrawerWidget extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final double drawerWidth = math.min(460.0, screenWidth * 0.95);
 
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
-        width: 450,
+        width: drawerWidth,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: isDark ? DarkColors.surface : white,
-          borderRadius: BorderRadius.only(
+          borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(20.0),
             bottomLeft: Radius.circular(20.0),
           ),
           border: isDark
-              ? Border(left: BorderSide(color: DarkColors.border, width: 1))
+              ? const Border(
+                  left: BorderSide(color: DarkColors.border, width: 1),
+                )
               : null,
           boxShadow: <BoxShadow>[
             BoxShadow(
@@ -43,12 +49,15 @@ class DrawerWidget extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? DarkColors.primary : LightColors.primary,
+                Expanded(
+                  child: Text(
+                    title,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? DarkColors.primary : LightColors.primary,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -60,7 +69,7 @@ class DrawerWidget extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Expanded(child: child),
           ],
         ),

@@ -11,9 +11,7 @@ class CustomCalendarDialog {
   }) {
     return showDialog(
       context: context,
-      builder: (
-        final BuildContext context,
-      ) {
+      builder: (final BuildContext context) {
         return Dialog(
           backgroundColor: transparent,
           child: DatePicker(
@@ -22,7 +20,9 @@ class CustomCalendarDialog {
                 : DateTime.now(),
             onDateSelected: (final String formattedDate) {
               dateController.text = formattedDate;
-              Navigator.of(context).pop();
+              Navigator.of(
+                context,
+              ).pop(DateFormat(dayMonthYearFormat).parse(formattedDate));
             },
           ),
         );

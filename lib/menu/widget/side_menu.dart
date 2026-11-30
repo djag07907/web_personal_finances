@@ -38,7 +38,8 @@ class _SideMenuWidgetState extends State<SideMenuWidget> {
     MenuOptions(title: 'savings', icon: Icons.savings, pagePath: savingsRoute),
   ];
   double get _menuHeight {
-    return _isCollapsed ? 530.0 : MediaQuery.of(context).size.height;
+    final double screenHeight = MediaQuery.of(context).size.height;
+    return _isCollapsed ? math.min(560.0, screenHeight) : screenHeight;
   }
 
   @override
@@ -197,9 +198,13 @@ class _SideMenuWidgetState extends State<SideMenuWidget> {
       );
     }
 
+    final double expandedDividerHeight =
+        (MediaQuery.of(context).size.height - 620.0).clamp(12.0, 100.0);
     _options.add(
       SideMenuItemDataDivider(
-        divider: SizedBox(height: _isCollapsed ? 20.0 : 100.0),
+        divider: SizedBox(
+          height: _isCollapsed ? 20.0 : expandedDividerHeight,
+        ),
       ),
     );
 

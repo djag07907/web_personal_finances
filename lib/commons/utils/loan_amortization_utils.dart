@@ -60,6 +60,52 @@ class LoanAmortizationUtils {
     return quota;
   }
 
+  /// Validates whether a user-entered [customQuota] is a plausible periodic override
+  /// (e.g. bank insurance/fees or rounding within ±50% of [standardQuota]), rejecting
+  /// stale values accidentally captured from partial keystrokes (such as 3 vs 36 quotas).
+  static bool isValidCustomQuota({
+    required final double customQuota,
+    required final double standardQuota,
+    required final int totalQuotas,
+  }) {
+    if (customQuota <= 0 || standardQuota <= 0) {
+      return false;
+    }
+    if (totalQuotas <= 1) {
+      return true;
+    }
+    return customQuota >= standardQuota * 0.5 &&
+        customQuota <= standardQuota * 1.5;
+  }
+
+  /// Resolves the effective periodic quota for a loan, using [monthlyQuota] only when
+  /// it passes [isValidCustomQuota], and falling back to the exact formula quota otherwise.
+  static double resolveEffectiveQuota({
+    required final double principal,
+    required final double annualInterestRatePercent,
+    required final int totalQuotas,
+    final CustomFrequencyOptions frequency = CustomFrequencyOptions.monthly,
+    final CustomInterestType interestType = CustomInterestType.flat,
+    final double? monthlyQuota,
+  }) {
+    final double standardQuota = calculatePeriodicQuota(
+      principal: principal,
+      annualInterestRatePercent: annualInterestRatePercent,
+      totalQuotas: totalQuotas,
+      frequency: frequency,
+      interestType: interestType,
+    );
+    if (monthlyQuota != null &&
+        isValidCustomQuota(
+          customQuota: monthlyQuota,
+          standardQuota: standardQuota,
+          totalQuotas: totalQuotas,
+        )) {
+      return monthlyQuota;
+    }
+    return standardQuota;
+  }
+
   /// Calculates the standard monthly payment given principal, annual interest rate percentage,
   /// total duration in months, and interest calculation type.
   static double calculateMonthlyQuota({
@@ -145,17 +191,14 @@ class LoanAmortizationUtils {
       interestType: interestType,
     );
 
-    // Safeguard: If monthlyQuota was stored from an earlier term calculation (e.g., 239 quotas
-    // instead of 360), it would exhaust principal prematurely before totalQuotas.
-    // If it exceeds the standard quota for the chosen term by more than 2%, use the accurate standardQuota.
-    double quotaAmount = standardQuota;
-    if (monthlyQuota != null && monthlyQuota > 0) {
-      if (annualRate > 0 && monthlyQuota > standardQuota * 1.02) {
-        quotaAmount = standardQuota;
-      } else {
-        quotaAmount = monthlyQuota;
-      }
-    }
+    final double quotaAmount = resolveEffectiveQuota(
+      principal: principal,
+      annualInterestRatePercent: annualRate,
+      totalQuotas: totalQuotas,
+      frequency: frequency,
+      interestType: interestType,
+      monthlyQuota: monthlyQuota,
+    );
 
     final DateTime baseFirstDueDate =
         firstPaymentDate ??
@@ -238,22 +281,24 @@ class LoanAmortizationUtils {
 
     // French Amortization System (declining balance)
     final double periodicRate = (annualRate / 100.0) / periodsPerYear;
+    final double extraPeriodicCharge = quotaAmount - standardQuota;
     double currentBalance = principal;
 
     for (int k = 1; k <= totalQuotas; k++) {
-      final double interest = periodicRate > 0
+      final double baseInterest = periodicRate > 0
           ? currentBalance * periodicRate
           : 0.0;
-      double principalPayment = quotaAmount - interest;
-      double actualQuota = quotaAmount;
+      double principalPayment = math.max(0.0, standardQuota - baseInterest);
 
       if (k == totalQuotas || currentBalance - principalPayment < 0.001) {
         principalPayment = currentBalance;
-        actualQuota = principalPayment + interest;
         currentBalance = 0.0;
       } else {
         currentBalance -= principalPayment;
       }
+
+      final double interest = math.max(0.0, baseInterest + extraPeriodicCharge);
+      final double actualQuota = principalPayment + interest;
 
       final DateTime dueDate = calculateDueDateForPeriod(
         startDate: baseFirstDueDate,
